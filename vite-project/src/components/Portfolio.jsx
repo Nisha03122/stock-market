@@ -1,44 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import mongodbService from '../services/mongodbService';
 import '../styles/Portfolio.css';
 
 const Portfolio = () => {
-  const { userToken } = useAuth();
+  const { userToken, user } = useAuth();
   const [portfolio, setPortfolio] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('holdings');
-  const [stockPrices, setStockPrices] = useState({});
 
   useEffect(() => {
     fetchPortfolioData();
-  }, [userToken]);
+  }, [user]);
 
   const fetchPortfolioData = async () => {
     setLoading(true);
     setError('');
 
     try {
-      // Fetch portfolio
-      const portfolioRes = await fetch('http://localhost:5000/api/portfolio/portfolio', {
-        headers: { Authorization: `Bearer ${userToken}` },
-      });
+      if (!user) {
+        throw new Error('User not authenticated');
+      }
 
-      if (!portfolioRes.ok) throw new Error('Failed to fetch portfolio');
-
-      const portfolioData = await portfolioRes.json();
+      // Fetch portfolio directly from MongoDB
+      const portfolioData = await mongodbService.getPortfolio(user.uid);
       setPortfolio(portfolioData);
 
-      // Fetch transactions
-      const transRes = await fetch('http://localhost:5000/api/portfolio/transactions?limit=10', {
-        headers: { Authorization: `Bearer ${userToken}` },
-      });
+      // Fetch transactions directly from MongoDB
+      const transactionsData = await mongodbService.getTransactions(user.uid, 10);
+      setTransactions(transactionsData);
 
-      if (!transRes.ok) throw new Error('Failed to fetch transactions');
-
-      const transData = await transRes.json();
-      setTransactions(transData.transactions || []);
+      console.log('✅ Portfolio data loaded from MongoDB');
     } catch (err) {
       console.error('Portfolio fetch error:', err);
       setError(err.message);

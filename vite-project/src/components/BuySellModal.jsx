@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import mongodbService from '../services/mongodbService';
 import '../styles/BuySellModal.css';
 
 const BuySellModal = ({ stock, type, onClose, onSuccess }) => {
-  const { userToken } = useAuth();
+  const { userToken, user } = useAuth();
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState(stock?.currentPrice || '');
   const [loading, setLoading] = useState(false);
@@ -24,30 +25,30 @@ const BuySellModal = ({ stock, type, onClose, onSuccess }) => {
     setError('');
 
     try {
-      const endpoint = type === 'BUY' ? '/api/portfolio/buy' : '/api/portfolio/sell';
-
-      const response = await fetch(`http://localhost:5000${endpoint}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${userToken}`,
-        },
-        body: JSON.stringify({
-          symbol: stock.symbol,
-          name: stock.name,
-          quantity: parseInt(quantity),
-          price: parseFloat(price),
-          totalAmount: parseFloat(totalAmount),
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Failed to ${type.toLowerCase()} stock`);
+      if (!user) {
+        throw new Error('User not authenticated');
       }
 
-      const result = await response.json();
-      console.log(`✅ ${type} successful:`, result);
+      // Use MongoDB service to write directly
+      if (type === 'BUY') {
+        await mongodbService.buyStock(
+          user.uid,
+          stock,
+          parseInt(quantity),
+          parseFloat(price),
+          parseFloat(totalAmount)
+        );
+      } else {
+        await mongodbService.sellStock(
+          user.uid,
+          stock,
+          parseInt(quantity),
+          parseFloat(price),
+          parseFloat(totalAmount)
+        );
+      }
+
+      console.log(`✅ ${type} successful!`);
 
       // Show success message
       alert(`✅ ${stock.symbol} ${type.toLowerCase()}ing successful!\n\nQuantity: ${quantity}\nPrice: $${price}\nTotal: $${totalAmount}`);
@@ -58,7 +59,7 @@ const BuySellModal = ({ stock, type, onClose, onSuccess }) => {
 
       // Call success callback to refresh portfolio
       if (onSuccess) {
-        onSuccess(result);
+        onSuccess({ symbol: stock.symbol });
       }
 
       // Close modal after short delay
